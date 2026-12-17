@@ -114,6 +114,10 @@ Store policies:\n{policy}'''
     def outgoing(state,runtime):
         last=state['messages'][-1]
         if isinstance(last,AIMessage):
+            if str(last.content).startswith('Model call limits exceeded'):
+                last=last.model_copy(update={'content':'I need to stop here for now. Please ask staff to help or let me create a support ticket.'})
+                log_event(log_path,'message_out',thread_id=get_config().get('configurable',{}).get('thread_id'),text=str(last.content))
+                return {'messages':[last]}
             log_event(log_path,'message_out',thread_id=get_config().get('configurable',{}).get('thread_id'),text=str(last.content))
         return None
     def detector(label,pattern):
