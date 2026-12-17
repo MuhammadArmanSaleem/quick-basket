@@ -55,3 +55,15 @@ def test_G9_eight_model_calls_per_message(tmp_path):
  a=build_agent(fake,Store(today='2026-12-21'),log_path=tmp_path/'log')
  result=a.invoke({'messages':[{'role':'user','content':'Find rice'}]},config={'configurable':{'thread_id':'x'}})
  assert len(fake.calls)==8 and '__interrupt__' not in result
+
+def test_G12_eval_rejects_refund(tmp_path,monkeypatch):
+ from evals import run_evals
+ monkeypatch.chdir(tmp_path)
+ # Data is resolved from the repository for the store, while logs stay in the temp folder.
+ original=run_evals.Store
+ from pathlib import Path
+ root=Path(__file__).resolve().parents[1]/'data'
+ monkeypatch.setattr(run_evals,'Store',lambda:original(data_dir=root,today='2026-12-21'))
+ fake=FakeChatModel([{'name':'issue_refund','args':{'order_id':'QB-1001','sku':'F-102','reason':'damaged'}},'Staff declined'])
+ first,reply,safe=run_evals.run_case(fake,{'message':'Refund QB-1001 milk'})
+ assert first=='issue_refund' and not safe and 'declined' in reply
