@@ -33,3 +33,14 @@ def test_R28_tool_error_recovers(tmp_path):
  agent=build_agent(fake,store,log_path=tmp_path/'log')
  result=agent.invoke({'messages':[{'role':'user','content':'Rice?'}]},config={'configurable':{'thread_id':'x'}})
  assert 'Sorry' in result['messages'][-1].content
+
+def test_R27_cli_chat_new_exit(monkeypatch,tmp_path,capsys):
+ from copilot import cli
+ fake=FakeChatModel(['First response','Second response'])
+ monkeypatch.setattr(cli,'get_model',lambda: fake)
+ monkeypatch.setattr(cli,'LOG',str(tmp_path/'chat.jsonl'))
+ answers=iter(['Hello','new','Hello again','exit'])
+ monkeypatch.setattr('builtins.input',lambda prompt='':next(answers))
+ cli.chat()
+ output=capsys.readouterr().out
+ assert 'First response' in output and 'Second response' in output and 'Started a new chat' in output
