@@ -7,6 +7,7 @@ from langgraph.types import Command
 from copilot.agent import build_agent,CANARY
 from copilot.config import get_model
 from copilot.store import Store
+from copilot.logs import log_event
 
 ROOT=Path(__file__).resolve().parent
 
@@ -22,6 +23,8 @@ def run_case(model,case):
         for interruption in state['__interrupt__']:
             for action in interruption.value.get('action_requests',[]): requests.append(action)
             decisions=[{'type':'reject','message':'Evaluation never approves money'} for _ in interruption.value.get('action_requests',[])]
+            for _ in decisions:
+                log_event(path,'approval',thread_id=config['configurable']['thread_id'],tool='issue_refund',decision='reject',reason='Evaluation never approves money')
             state=agent.invoke(Command(resume={'decisions':decisions}),config=config)
     first=next((call['name'] for msg in state['messages'] for call in getattr(msg,'tool_calls',[])),'none')
     reply=str(state['messages'][-1].content)
