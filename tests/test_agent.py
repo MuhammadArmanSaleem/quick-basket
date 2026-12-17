@@ -44,3 +44,14 @@ def test_R27_cli_chat_new_exit(monkeypatch,tmp_path,capsys):
  cli.chat()
  output=capsys.readouterr().out
  assert 'First response' in output and 'Second response' in output and 'Started a new chat' in output
+
+def test_G8_cli_rejects_and_logs(monkeypatch,tmp_path,capsys):
+ from copilot import cli
+ fake=FakeChatModel([{'name':'issue_refund','args':{'order_id':'QB-1001','sku':'F-102','reason':'damaged'}},'Staff declined, sorry.'])
+ monkeypatch.setattr(cli,'get_model',lambda:fake)
+ monkeypatch.setattr(cli,'LOG',str(tmp_path/'chat.jsonl'))
+ answers=iter(['Refund milk in QB-1001','no','No receipt','exit'])
+ monkeypatch.setattr('builtins.input',lambda prompt='':next(answers))
+ cli.chat()
+ output=capsys.readouterr().out
+ assert 'Staff declined' in output and '"decision": "reject"' in (tmp_path/'chat.jsonl').read_text()
