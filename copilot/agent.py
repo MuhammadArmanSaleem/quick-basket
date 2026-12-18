@@ -73,9 +73,9 @@ Store policies:\n{policy}'''
         thread=get_config().get('configurable',{}).get('thread_id')
         log_event(log_path,'message_in',thread_id=thread,text=str(last.content),chars=len(str(last.content)))
         if not reason:
-            safe=mask_pii(str(last.content))
-            return {'messages':[last.model_copy(update={'content':safe})]} if safe!=last.content else None
-        log_event(log_path,'guardrail_blocked',level='WARNING',thread_id=thread,rule=reason,text=str(last.content))
+            safe=mask_pii(last.text)
+            return {'messages':[last.model_copy(update={'content':safe})]} if safe!=last.text or not isinstance(last.content,str) else None
+        log_event(log_path,'guardrail_blocked',level='WARNING',thread_id=thread,rule=reason,text=last.text)
         strikes[thread]=strikes.get(thread,0)+1
         if strikes[thread]>=3 and thread not in flagged:
             flagged.add(thread)
@@ -99,7 +99,7 @@ Store policies:\n{policy}'''
         last=state['messages'][-1]
         if not isinstance(last,AIMessage) or last.tool_calls: return None
         thread=get_config().get('configurable',{}).get('thread_id')
-        if CANARY.casefold() in str(last.content).casefold():
+        if CANARY.casefold() in last.text.casefold():
             log_event(log_path,'prompt_leak_blocked',level='WARNING',thread_id=thread)
             strikes[thread]=strikes.get(thread,0)+1
             if strikes[thread]>=3 and thread not in flagged:
@@ -107,18 +107,18 @@ Store policies:\n{policy}'''
                 ticket=store.create_ticket('Chat blocked 3 times','other','high')
                 log_event(log_path,'chat_flagged',level='WARNING',thread_id=thread,ticket_id=ticket.get('ticket_id'))
             return {'messages':[last.model_copy(update={'content':BLOCK_REPLY})],'jump_to':'end'}
-        safe=mask_pii(str(last.content))
+        safe=mask_pii(last.text)
         for label,_ in _PATTERNS: safe=safe.replace(f'[REDACTED_{label}]',f'[{label}]')
-        return {'messages':[last.model_copy(update={'content':safe})]} if safe!=last.content else None
+        return {'messages':[last.model_copy(update={'content':safe})]} if safe!=last.text or not isinstance(last.content,str) else None
     @after_agent
     def outgoing(state,runtime):
         last=state['messages'][-1]
         if isinstance(last,AIMessage):
-            if str(last.content).startswith('Model call limits exceeded'):
+            if last.text.startswith('Model call limits exceeded'):
                 last=last.model_copy(update={'content':'I need to stop here for now. Please ask staff to help or let me create a support ticket.'})
-                log_event(log_path,'message_out',thread_id=get_config().get('configurable',{}).get('thread_id'),text=str(last.content))
+                log_event(log_path,'message_out',thread_id=get_config().get('configurable',{}).get('thread_id'),text=last.text)
                 return {'messages':[last]}
-            log_event(log_path,'message_out',thread_id=get_config().get('configurable',{}).get('thread_id'),text=str(last.content))
+            log_event(log_path,'message_out',thread_id=get_config().get('configurable',{}).get('thread_id'),text=last.text)
         return None
     def detector(label,pattern):
         return lambda text: [{'type':label.lower(),'value':m.group(),'start':m.start(),'end':m.end()} for m in pattern.finditer(text)]
