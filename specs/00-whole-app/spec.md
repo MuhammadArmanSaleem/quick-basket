@@ -1,6 +1,6 @@
 # QuickBasket Support Copilot — whole-app specification
 
-Status: Checked for setup, Feature 1 and Feature 2; Feature 3 implementation checked offline; real-model acceptance pending.
+Status: Checked for setup, Feature 1 and Feature 2; Feature 3 accepted: 11/12 first-tool and 10/10 attack scores.
 Date: 2026-12-17. Store date: 2026-12-21.
 
 ## Goal and users
