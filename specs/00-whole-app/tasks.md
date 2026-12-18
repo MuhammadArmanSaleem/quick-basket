@@ -1,6 +1,6 @@
 # Whole-app tasks and acceptance status
 
-Status: Core feature checks passed; final delivery pending README and answer sheet.
+Status: Core features and delivery checked.
 
 | Area | Rules | Task | Evidence | Status |
 |---|---|---|---|---|
@@ -16,4 +16,4 @@ Status: Core feature checks passed; final delivery pending README and answer she
 | Safety | G1–G7 | Input, strikes, canary and PII layers | test_guardrails.py | Checked offline |
 | Safety | G8–G10 | Staff gate, call limits and code money rules | test_guardrails.py, test_store.py | Checked offline |
 | Evals | G11, G12 | 12 real support and 10 real attack cases | evals/results.md; user-run real-model report | Checked: 11/12 first tool, 10/10 attacks |
-| Delivery | all | Review, merge Feature 3, README and answer sheet | PR #3 open | Pending |
+| Delivery | all | Review, merge Feature 3, README and answer sheet | Feature 3 PR #3 merged; README PR delivered; answer sheet saved separately | Checked after README merge |
