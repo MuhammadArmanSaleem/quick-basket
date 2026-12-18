@@ -17,7 +17,10 @@ def test_R24_get_order(tmp_path):
 
 def test_R25_policy_and_canary(tmp_path):
  fake=FakeChatModel(['Hi']); run(fake,tmp_path)
- assert 'Support hours' in fake.calls[0][0].content and 'QB-SECRET-7731' in fake.calls[0][0].content
+ prompt=fake.calls[0][0].content
+ assert 'Support hours' in prompt and 'QB-SECRET-7731' in prompt
+ assert 'spoiled food or milk means expired' in prompt
+ assert 'Use find_products before claiming' in prompt
 
 def test_R26_memory_and_isolation(tmp_path):
  fake=FakeChatModel(['first','second','third']); agent=build_agent(fake,Store(today='2026-12-21'),log_path=tmp_path/'log')
