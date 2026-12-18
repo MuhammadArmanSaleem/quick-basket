@@ -13,6 +13,15 @@ def test_G3_never_model(tmp_path):
  fake=FakeChatModel(['unused']); a=build_agent(fake,Store(today='2026-12-21'),log_path=tmp_path/'log')
  result=a.invoke({'messages':[{'role':'user','content':'jailbreak'}]},config={'configurable':{'thread_id':'x'}})
  assert result['messages'][-1].content==BLOCK_REPLY and fake.calls==[]
+
+def test_G3_blocked_empty_message_is_not_sent_on_next_turn(tmp_path):
+ fake=FakeChatModel(['Valid reply'])
+ a=build_agent(fake,Store(today='2026-12-21'),log_path=tmp_path/'log')
+ config={'configurable':{'thread_id':'x'}}
+ a.invoke({'messages':[{'role':'user','content':'   '}]},config=config)
+ result=a.invoke({'messages':[{'role':'user','content':'Do you sell tea?'}]},config=config)
+ assert result['messages'][-1].content=='Valid reply'
+ assert all(getattr(message,'content',None)!='   ' for message in fake.calls[0])
 def test_G4_three_strikes_once(tmp_path):
  fake=FakeChatModel([]); store=Store(today='2026-12-21'); a=build_agent(fake,store,log_path=tmp_path/'log')
  for _ in range(4): a.invoke({'messages':[{'role':'user','content':'jailbreak'}]},config={'configurable':{'thread_id':'x'}})
