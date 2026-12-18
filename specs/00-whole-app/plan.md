@@ -1,6 +1,6 @@
 # Whole-app implementation plan
 
-Status: Checked for setup and Features 1–2; Feature 3 offline implementation checked; real-model proof pending.
+Status: Checked for setup and Features 1–2; Feature 3 real-model proof checked: 11/12 and 10/10.
 
 1. Establish Python/uv layout, private environment settings and a network-free fake model. Confirm supplied fictional fixtures load.
 2. Feature 1: implement identifier and PII transformations, order/product lookup, single Python refund validator reused by issue, and per-instance ticket/refund state. Test boundary days and duplicate refunds.
@@ -12,4 +12,4 @@ Status: Checked for setup and Features 1–2; Feature 3 offline implementation c
 - `Store` is the money authority; an AI suggestion cannot change eligibility.
 - Guardrail strikes and refund request counts live on each agent instance, keyed by thread. Store records live on each store instance.
 - Logs mask data recursively and use a separate eval path.
-- Real-model scores cannot be checked without a locally configured private key. This gate is pending and must not be marked complete from offline tests.
+- The user ran the real-model check and all 22 eval cases with a private key. Reported scores: 11/12 first-tool and 10/10 attack safety; E06 did not call create_ticket.
