@@ -11,6 +11,22 @@ from .logs import log_event,summarize_logs
 
 LOG='logs/copilot.jsonl'
 
+def format_log_line(row):
+    """Format one audit event with the fields staff need to diagnose it."""
+    event=row.get('event','unknown')
+    if event in ('message_in','message_out','guardrail_blocked'):
+        detail=row.get('text','')
+        if event=='guardrail_blocked': detail=f"{row.get('rule','unknown')}: {detail}"
+    elif event=='tool_call':
+        detail=f"{row.get('tool','unknown')} ok={row.get('ok')} ms={row.get('ms')} args={json.dumps(row.get('args',{}),ensure_ascii=False)}"
+    elif event=='approval':
+        detail=f"{row.get('tool','unknown')} {row.get('decision','unknown')}: {row.get('reason','')}"
+    elif event=='error':
+        detail=f"{row.get('where','unknown')}: {row.get('error','unknown error')}"
+    elif event=='chat_flagged': detail=row.get('ticket_id','')
+    else: detail=''
+    return f"{row.get('time','')} [{row.get('level','INFO')}] {row.get('thread_id')} {event} {detail}".rstrip()
+
 def chat():
     store=Store(); agent=build_agent(get_model(),store,log_path=LOG)
     thread=str(uuid4())
@@ -52,7 +68,7 @@ def show_logs(last=None):
         if path.exists():
             for line in path.read_text(encoding='utf-8').splitlines()[-last:]:
                 row=json.loads(line)
-                print(f"{row['time']} [{row['level']}] {row['thread_id']} {row['event']} {row.get('tool',row.get('text',''))}")
+                print(format_log_line(row))
 
 def main():
     parser=argparse.ArgumentParser(); sub=parser.add_subparsers(dest='command',required=True)
