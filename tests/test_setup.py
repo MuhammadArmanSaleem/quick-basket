@@ -19,7 +19,8 @@ def test_S7_fake_inside_agent():
 
 def test_S7_settings(monkeypatch):
  monkeypatch.setenv('STORE_TODAY','2026-12-21'); assert store_today()=='2026-12-21'
- monkeypatch.delenv('GOOGLE_API_KEY',raising=False)
+ # An empty environment value prevents python-dotenv from reloading a private .env key.
+ monkeypatch.setenv('GOOGLE_API_KEY','')
  try: get_model()
  except RuntimeError as exc: assert 'GOOGLE_API_KEY' in str(exc)
  else: raise AssertionError('Missing key was accepted')
