@@ -24,7 +24,8 @@ class FakeChatModel(BaseChatModel):
         self.calls.append(list(messages))
         if not self.script: raise RuntimeError('No fake reply scripted')
         response=self.script.pop(0)
-        if isinstance(response,dict):
+        if isinstance(response,AIMessage): message=response
+        elif isinstance(response,dict):
             message=AIMessage(content='',tool_calls=[{'name':response['name'],'args':response.get('args',{}),'id':f'fake-{len(self.calls)}'}])
         else: message=AIMessage(content=str(response))
         return ChatResult(generations=[ChatGeneration(message=message)])
