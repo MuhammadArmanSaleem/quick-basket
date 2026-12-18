@@ -40,7 +40,7 @@ def chat():
                     decisions.append({'type':'approve'} if approved else {'type':'reject','message':reason or 'Staff rejected the request'})
                     log_event(LOG,'approval',thread_id=thread,tool='issue_refund',decision='approve' if approved else 'reject',reason=reason)
                 result=agent.invoke(Command(resume={'decisions':decisions}),config=config)
-            print('Copilot:',result['messages'][-1].content)
+            print('Copilot:',result['messages'][-1].text)
         except Exception as exc:
             log_event(LOG,'error',level='ERROR',thread_id=thread,where='chat',error=str(exc))
             print('Copilot: Sorry, something went wrong. I can create a support ticket for you.')
