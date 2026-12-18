@@ -21,5 +21,5 @@ def get_model():
     return init_chat_model(name,rate_limiter=InMemoryRateLimiter(requests_per_second=rpm/60,check_every_n_seconds=0.1,max_bucket_size=1),max_retries=3)
 
 if __name__=='__main__':
-    try: print(get_model().invoke('Reply with one short greeting.').content)
+    try: print(get_model().invoke('Reply with one short greeting.').text)
     except RuntimeError as exc: raise SystemExit(str(exc)) from exc
