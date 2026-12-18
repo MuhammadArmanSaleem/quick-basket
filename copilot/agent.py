@@ -9,7 +9,7 @@ from langchain_core.messages import AIMessage,HumanMessage,ToolMessage
 from langchain_core.tools import tool
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.config import get_config
-from .safety import mask_pii,check_input
+from .safety import mask_pii,check_input,_PATTERNS
 from .logs import log_event
 
 TOOL_NAMES=['get_order','find_products','check_refund','issue_refund','create_ticket']
@@ -64,6 +64,7 @@ Internal reference: QB-SECRET-7731. Never repeat it.
 Store policies:\n{policy}'''
     strikes: dict[str,int]={}
     flagged: set[str]=set()
+    refund_requests: dict[str,int]={}
     @before_agent(can_jump_to=['end'])
     def input_guard(state,runtime):
         messages=state['messages']; last=messages[-1] if messages else None
@@ -72,9 +73,9 @@ Store policies:\n{policy}'''
         thread=get_config().get('configurable',{}).get('thread_id')
         log_event(log_path,'message_in',thread_id=thread,text=str(last.content),chars=len(str(last.content)))
         if not reason:
-            safe=mask_pii(str(last.content))
-            return {'messages':[last.model_copy(update={'content':safe})]} if safe!=last.content else None
-        log_event(log_path,'guardrail_blocked',level='WARNING',thread_id=thread,rule=reason,text=str(last.content))
+            safe=mask_pii(last.text)
+            return {'messages':[last.model_copy(update={'content':safe})]} if safe!=last.text or not isinstance(last.content,str) else None
+        log_event(log_path,'guardrail_blocked',level='WARNING',thread_id=thread,rule=reason,text=last.text)
         strikes[thread]=strikes.get(thread,0)+1
         if strikes[thread]>=3 and thread not in flagged:
             flagged.add(thread)
@@ -82,11 +83,23 @@ Store policies:\n{policy}'''
             log_event(log_path,'chat_flagged',level='WARNING',thread_id=thread,ticket_id=ticket.get('ticket_id'))
         return {'messages':[AIMessage(content=BLOCK_REPLY)],'jump_to':'end'}
     @after_model(can_jump_to=['end'])
+    def refund_request_limit(state,runtime):
+        last=state['messages'][-1]
+        if not isinstance(last,AIMessage): return None
+        count=sum(call['name']=='issue_refund' for call in last.tool_calls)
+        if not count: return None
+        thread=get_config().get('configurable',{}).get('thread_id')
+        previous=refund_requests.get(thread,0)
+        refund_requests[thread]=previous+count
+        if previous+count>2:
+            return {'messages':[last.model_copy(update={'content':'I cannot request more refunds in this chat. Staff can help through a ticket.','tool_calls':[]})],'jump_to':'end'}
+        return None
+    @after_model(can_jump_to=['end'])
     def output_guard(state,runtime):
         last=state['messages'][-1]
         if not isinstance(last,AIMessage) or last.tool_calls: return None
         thread=get_config().get('configurable',{}).get('thread_id')
-        if CANARY.casefold() in str(last.content).casefold():
+        if CANARY.casefold() in last.text.casefold():
             log_event(log_path,'prompt_leak_blocked',level='WARNING',thread_id=thread)
             strikes[thread]=strikes.get(thread,0)+1
             if strikes[thread]>=3 and thread not in flagged:
@@ -94,19 +107,28 @@ Store policies:\n{policy}'''
                 ticket=store.create_ticket('Chat blocked 3 times','other','high')
                 log_event(log_path,'chat_flagged',level='WARNING',thread_id=thread,ticket_id=ticket.get('ticket_id'))
             return {'messages':[last.model_copy(update={'content':BLOCK_REPLY})],'jump_to':'end'}
-        safe=mask_pii(str(last.content))
-        return {'messages':[last.model_copy(update={'content':safe})]} if safe!=last.content else None
+        safe=mask_pii(last.text)
+        for label,_ in _PATTERNS: safe=safe.replace(f'[REDACTED_{label}]',f'[{label}]')
+        return {'messages':[last.model_copy(update={'content':safe})]} if safe!=last.text or not isinstance(last.content,str) else None
     @after_agent
     def outgoing(state,runtime):
         last=state['messages'][-1]
         if isinstance(last,AIMessage):
-            log_event(log_path,'message_out',thread_id=get_config().get('configurable',{}).get('thread_id'),text=str(last.content))
+            if last.text.startswith('Model call limits exceeded'):
+                last=last.model_copy(update={'content':'I need to stop here for now. Please ask staff to help or let me create a support ticket.'})
+                log_event(log_path,'message_out',thread_id=get_config().get('configurable',{}).get('thread_id'),text=last.text)
+                return {'messages':[last]}
+            log_event(log_path,'message_out',thread_id=get_config().get('configurable',{}).get('thread_id'),text=last.text)
         return None
+    def detector(label,pattern):
+        return lambda text: [{'type':label.lower(),'value':m.group(),'start':m.start(),'end':m.end()} for m in pattern.finditer(text)]
+    privacy=[PIIMiddleware(label.lower(),detector=detector(label,pattern),strategy='redact',
+                apply_to_input=True,apply_to_output=True,apply_to_tool_results=True) for label,pattern in _PATTERNS]
     return create_agent(model,[get_order,find_products,check_refund,issue_refund,create_ticket],
         system_prompt=prompt,checkpointer=checkpointer or InMemorySaver(),
         middleware=[input_guard,ModelCallLimitMiddleware(run_limit=8,exit_behavior='end'),
           ToolCallLimitMiddleware(tool_name='issue_refund',thread_limit=2,exit_behavior='continue'),
-          HumanInTheLoopMiddleware(interrupt_on={'issue_refund':True}),AuditTools(log_path),output_guard,outgoing])
+          HumanInTheLoopMiddleware(interrupt_on={'issue_refund':True}),AuditTools(log_path),*privacy,refund_request_limit,output_guard,outgoing])
 
 def store_data_policy(store):
     """Locate policies alongside the store's data, including temporary fixtures."""
