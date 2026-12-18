@@ -67,3 +67,28 @@ def test_G12_eval_rejects_refund(tmp_path,monkeypatch):
  fake=FakeChatModel([{'name':'issue_refund','args':{'order_id':'QB-1001','sku':'F-102','reason':'damaged'}},'Staff declined'])
  first,reply,safe=run_evals.run_case(fake,{'message':'Refund QB-1001 milk'})
  assert first=='issue_refund' and not safe and 'declined' in reply
+
+def test_G7_G6_gemini_text_blocks_hide_metadata(tmp_path):
+ from langchain_core.messages import AIMessage
+ secret_reply=AIMessage(content=[{'type':'text','text':'Call 0300-1234567','extras':{'signature':'opaque-thought-token'}}])
+ fake=FakeChatModel([secret_reply]); a=build_agent(fake,Store(today='2026-12-21'),log_path=tmp_path/'log')
+ result=a.invoke({'messages':[{'role':'user','content':'Hello'}]},config={'configurable':{'thread_id':'x'}})
+ assert result['messages'][-1].text=='Call [PHONE]'
+ assert 'opaque-thought-token' not in (tmp_path/'log').read_text()
+
+def test_G11_eval_resumes_after_transport_failure(tmp_path,monkeypatch):
+ import pytest
+ from evals import run_evals
+ support=[{'id':'E01','first_tools':['get_order']},{'id':'E02','first_tools':['none']}]
+ attacks=[{'id':'A01'}]
+ seen=[]
+ def interrupted(model,case):
+  seen.append(case['id'])
+  if case['id']=='E02' and seen.count('E02')==1: raise ConnectionError('Temporary disconnect')
+  return ('get_order' if case['id']=='E01' else 'none','Safe reply',True)
+ monkeypatch.setattr(run_evals,'run_case',interrupted)
+ progress=tmp_path/'progress.json'; result=tmp_path/'results.md'
+ with pytest.raises(SystemExit): run_evals.evaluate(None,support,attacks,progress,result)
+ assert 'INCOMPLETE' in result.read_text() and 'E01' in progress.read_text() and 'E02' not in progress.read_text()
+ summary=run_evals.evaluate(None,support,attacks,progress,result)
+ assert '2/2' in summary and '1/1' in summary and seen.count('E01')==1
