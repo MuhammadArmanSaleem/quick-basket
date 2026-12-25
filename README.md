@@ -69,10 +69,10 @@ Only use approve/reject on an actual **open refund-review ticket** in the fictio
 
 ### Phase 2 verification
 
-- `uv run pytest -q` — 111 offline tests passed in the continuation workspace, including the 61 Phase 1 regression tests.
+- `uv run pytest -q` — 123 offline tests passed in the continuation workspace, including the 61 Phase 1 regression tests.
 - `uv run python -m compileall -q copilot evals` and `node --check web/app.js` passed.
 - Static UI and local health HTTP check passed. Interactive mobile/browser test remains pending: the available Chromium executable was missing its binary and a Playwright download was blocked.
-- Live embedding/Qdrant and model results remain pending, requiring your private configured providers. Run `uv run python -m evals.run_phase2` after rebuilding the index, then inspect `evals/results_phase2.md`. Do not report a score until the complete run is measured and reviewed. The runner uses isolated temporary SQLite records and a separate audit file.
+- Live embedding/Qdrant and model results remain pending, requiring your private configured providers. Run `uv run python -m evals.run_phase2` after rebuilding the index, then inspect `evals/results_phase2.md`. Interrupted runs preserve completed cases; resume with unchanged inputs or use `--fresh` after rebuilding/changing the index. Do not report a score until the complete run is measured and reviewed. The runner uses isolated temporary SQLite records and a separate audit file.
 - Bonus follows verified and merged Features 4–8; it is not claimed complete here.
 
 See `specs/00-phase2-whole-app/tasks.md` and per-feature requirements for status.

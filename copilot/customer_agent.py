@@ -183,17 +183,29 @@ def chat_once(agent,customer_id,chat_id,message):
     current_tickets.pop(f'{customer_id}:{chat_id}',None)
     old={m.id for m in agent.get_state(cfg).values.get('messages',[])}
     result=agent.invoke({'messages':[{'role':'user','content':message}]},config=cfg,context=CustomerContext(customer_id))
-    sources=[]; ticket=None
+    sources=[]; ticket=None; searched=False; found=False; refund_result=None; eligibility=None
     for msg in result['messages']:
         if not isinstance(msg,ToolMessage) or msg.id in old:continue
         try:data=json.loads(msg.content)
         except (ValueError,TypeError):continue
         if not isinstance(data,dict):continue
         if msg.name=='search_help':
+            searched=True;found=found or bool(data.get('found'))
             sources.extend(r['source'] for r in data.get('results',[]) if 'source' in r)
+        if msg.name=='request_refund':refund_result=data
+        if msg.name=='check_refund':eligibility=data
         if msg.name in ('create_ticket','request_refund') and data.get('ticket_id'):
             ticket={'ticket_id':data['ticket_id'],'status':data.get('status','open')}
     reply=result['messages'][-1].text
+    # Use actual current-turn tool evidence before telling a customer that an action occurred.
+    # A policy answer without a usable help result must not be presented as verified.
+    policy_question=bool(re.search(r'(?i)\b(?:delivery\s+(?:fee|fees|charges|cost|hours|time)|how\s+much\s+is\s+delivery|pay\s+with|payment\s+methods|refund\s+policy|return\s+policy|free\s+delivery|shop\s+in|franchise|gift\s+cards?|warehouse|installments|supplier|hiring|iphone\s+app)\b',message))
+    if reply!=BLOCK_REPLY and (searched and not found or policy_question and not searched):
+        reply="I could not find a verified answer in the QuickBasket help center. I can create a ticket for our team."
+    if eligibility and eligibility.get('eligible') and not refund_result and re.search(r'(?i)\b(?:paid|submitted|processed|approved)\b|\brefund\s+(?:sent|issued)\b',reply):
+        reply=f"This item is eligible for Rs {eligibility['amount']}. No refund has been issued yet. Would you like to request it?"
+    elif re.search(r'(?i)\b(?:refund\s+(?:was|is|has been)\s+(?:paid|approved|processed)|refund\s+(?:paid|approved|processed)|issued\s+(?:a|your)\s+refund)\b',reply) and not (refund_result and refund_result.get('result')=='paid'):
+        reply="No refund payment has been confirmed. I can help check eligibility or ask our team."
     ticket=ticket or current_tickets.pop(f'{customer_id}:{chat_id}',None)
     if ticket:reply+=f"\nTicket {ticket['ticket_id']} ({ticket['status']}). Our team replies within 24 hours."
     return {'reply':reply,'sources':list(dict.fromkeys(sources)),'ticket':ticket}

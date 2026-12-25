@@ -11,3 +11,5 @@
 Feature 7 UI is implemented and HTTP/static checks passed. Browser acceptance still pending.
 
 Feature 8 guardrails and eval runner implemented; 111 offline tests passed. Real provider run, browser acceptance and bonus remain unchecked.
+
+04:30 follow-up: expanded numbered criteria and exact assignment folders; 123 offline cases pass (61 Phase 1 and 62 new). Real-provider scores and manual browser checks remain pending.
