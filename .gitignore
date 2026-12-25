@@ -12,4 +12,8 @@ __pycache__/
 # Logs from running the copilot
 logs/
 
+# Phase 2: local database and Qdrant data
+db/
+qdrant_data/
+
 .DS_Store
