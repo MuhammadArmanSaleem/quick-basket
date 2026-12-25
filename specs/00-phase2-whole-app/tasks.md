@@ -9,3 +9,5 @@
 - [ ] Bonus after core acceptance.
 
 Feature 7 UI is implemented and HTTP/static checks passed. Browser acceptance still pending.
+
+Feature 8 guardrails and eval runner implemented; 111 offline tests passed. Real provider run, browser acceptance and bonus remain unchecked.

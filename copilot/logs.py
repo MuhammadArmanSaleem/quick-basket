@@ -10,8 +10,10 @@ _KEYS=('messages_in','messages_out','tool_calls','tool_errors','blocked','refund
 def _safe(value):
     if isinstance(value,str):
         value=mask_pii(value)
-        key=os.getenv('GOOGLE_API_KEY','')
-        return value.replace(key,'[REDACTED]') if key else value
+        for key in ('GOOGLE_API_KEY','QDRANT_API_KEY'):
+            secret=os.getenv(key,'')
+            if secret:value=value.replace(secret,'[REDACTED]')
+        return value
     if isinstance(value,dict): return {k:_safe(v) for k,v in value.items()}
     if isinstance(value,(list,tuple)): return [_safe(v) for v in value]
     return value
