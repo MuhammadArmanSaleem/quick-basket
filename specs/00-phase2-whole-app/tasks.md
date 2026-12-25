@@ -7,3 +7,5 @@
 - [ ] 08-guardrails-evals (G1–G18; E1–E3): Ten safety tests; Phase 1 regression suite; eval runner and actual results (pending real credentials).
 - [ ] Live E1/E2/E3 and measured scores; pending actual provider credentials.
 - [ ] Bonus after core acceptance.
+
+Feature 7 UI is implemented and HTTP/static checks passed. Browser acceptance still pending.
