@@ -68,3 +68,24 @@ def test_A10_no_token(tmp_path):
 
 def test_A9_api_chat(tmp_path):
     c=client(tmp_path);r=c.post('/api/chat',headers=auth(c),json={'chat_id':'x','message':'hello'});assert r.status_code==200 and r.json()=={'chat_id':'x','reply':'Hello','sources':[],'ticket':None}
+
+def test_A5_ungrounded_policy(tmp_path):
+    a,m=agent(tmp_path,['Delivery costs Rs 999.']);r=chat_once(a,'C-101','x','How much is delivery?')
+    assert '999' not in r['reply'] and 'help center' in r['reply']
+
+def test_A5_not_found_no_guess(tmp_path):
+    class Missing:
+        def search(self,q):return {'found':False,'results':[],'error':None}
+    a=build_customer_agent(FakeChatModel([{'name':'search_help','args':{'query':'Lahore'}},'Yes, visit our shop in Lahore.']),Store(today='2026-12-21'),Desk(),Missing(),load_customers(),log_path=tmp_path/'log')
+    r=chat_once(a,'C-101','x','Do you have a shop in Lahore?');assert 'visit our shop' not in r['reply'] and 'not find' in r['reply']
+
+def test_A10_cors(tmp_path):
+    c=client(tmp_path);r=c.options('/api/chat',headers={'Origin':'https://not-authorized.example','Access-Control-Request-Method':'POST'});assert 'access-control-allow-origin' not in r.headers
+
+def test_A11_chat_failure(tmp_path):
+    from copilot.api import create_app
+    c=TestClient(create_app(model=FakeChatModel([]),store=Store(today='2026-12-21'),desk=Desk(),search=Search(),customers=load_customers(),log_path=tmp_path/'log'));r=c.post('/api/chat',headers=auth(c),json={'chat_id':'x','message':'hello'});assert r.status_code==200 and 'Sorry' in r.json()['reply'] and 'ticket' in r.json()['reply']
+
+def test_A12_no_session_token_in_logs(tmp_path):
+    c=client(tmp_path);h=auth(c);r=c.post('/api/chat',headers=h,json={'chat_id':'x','message':'hello'});assert r.status_code==200
+    data=(tmp_path/'log').read_text();assert h['Authorization'][7:] not in data and 'C-101' in data

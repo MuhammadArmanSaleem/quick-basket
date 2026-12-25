@@ -59,3 +59,25 @@ def test_T8_large_refund_creates_ticket(tmp_path):
 
 def test_T4_direct_handover(tmp_path):
     t={'category':'complaint','priority':'normal','language':'english','summary':'Smoke concern','needs_human':True};d=TicketDesk();s=Store(today='2026-12-21');c=TestClient(create_app(model=FakeChatModel([t,'Our team can help.']),store=s,desk=d,search=Search(),customers=load_customers(),log_path=tmp_path/'log'));r=c.post('/api/chat',headers=auth(c),json={'chat_id':'x','message':'There is smoke'});assert r.json()['ticket']['ticket_id']=='T-0001' and d.get('T-0001')['priority']=='urgent'
+
+def test_G15_exact_boundary(tmp_path):
+    c=client(tmp_path,['Hello']*20);h=auth(c)
+    for i in range(20):assert c.post('/api/chat',headers=h,json={'chat_id':str(i),'message':'hello'}).status_code==200
+    assert c.post('/api/chat',headers=h,json={'chat_id':'twenty-first','message':'hello'}).status_code==429
+
+def test_T8_boundary_1000(tmp_path):
+    for amount,paid in [(999,True),(1000,True),(1001,False)]:
+        call={'name':'request_refund','args':{'order_id':'QB-1001','sku':'F-102','reason':'damaged'}}
+        triage={'category':'refund','priority':'normal','language':'english','summary':'Refund','needs_human':True}
+        script=[call,'Refund request processed'] if paid else [call,triage,'Staff review']
+        a,s,d,m=setup(tmp_path,script);s.orders['QB-1001']['items'][0]['qty']=1;s.orders['QB-1001']['items'][0]['price']=amount
+        r=chat_once(a,'C-101',f'x{amount}','Please refund my milk');assert bool(s.list_refunds())==paid
+        if not paid:assert r['ticket'] and d.get(r['ticket']['ticket_id'])['priority']=='high'
+
+def test_T8_eligibility_is_not_payment(tmp_path):
+    call={'name':'check_refund','args':{'order_id':'QB-1001','sku':'F-102','reason':'damaged'}}
+    a,s,d,m=setup(tmp_path,[call,'Your refund was paid.']);r=chat_once(a,'C-101','x','Can I get a refund?')
+    assert not s.list_refunds() and 'was paid' not in r['reply'] and '520' in r['reply']
+
+def test_T13_no_staff_endpoint(tmp_path):
+    c=client(tmp_path);h=auth(c);assert c.post('/api/staff/approve',headers=h,json={'ticket_id':'T-0001'}).status_code==404
