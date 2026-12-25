@@ -81,3 +81,12 @@ def test_T8_eligibility_is_not_payment(tmp_path):
 
 def test_T13_no_staff_endpoint(tmp_path):
     c=client(tmp_path);h=auth(c);assert c.post('/api/staff/approve',headers=h,json={'ticket_id':'T-0001'}).status_code==404
+
+def test_T6_triage_structured_priority_fallback(tmp_path):
+    # Real refund/desk logic with injected structured-output fake.
+    from copilot.triage import triage_message
+    data={'category':'complaint','priority':'low','language':'english','summary':'Unsafe item','needs_human':False}
+    t=triage_message('smoke near QB-1001',FakeChatModel([data]));assert t.priority=='urgent' and t.needs_human and t.order_id=='QB-1001'
+    d=TicketDesk();s=Store(today='2026-12-21');c=TestClient(create_app(model=FakeChatModel([]),store=s,desk=d,search=Search(),customers=load_customers(),log_path=tmp_path/'log'))
+    r=c.post('/api/chat',headers=auth(c),json={'chat_id':'x','message':'There is smoke'});assert r.status_code==200 and r.json()['ticket'] and d.open_tickets()[0]['priority']=='urgent'
+    rows=[json.loads(x) for x in (tmp_path/'log').read_text().splitlines()];assert any(x['event']=='escalated' and x['customer_id']=='C-101' for x in rows)
