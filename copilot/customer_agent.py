@@ -41,7 +41,14 @@ def build_customer_agent(model,store,desk,search,customers,checkpointer=None,log
     def ticket(runtime,reason,summary,order_id=None,refund=None):
         cid=runtime.context.customer_id
         if order_id and not owner(runtime,order_id): order_id=None
-        result=desk.create(cid,reason,mask_pii(summary)[:200] or 'Customer requested help',order_id=order_id,**({'refund':refund} if refund else {}))
+        values={}
+        try:
+            from .triage import triage_message
+            triage=triage_message(summary,model)
+            values={'category':triage.category,'priority':triage.priority,'chat_summary':triage.summary}
+            if not order_id and triage.order_id and owner(runtime,triage.order_id):order_id=triage.order_id
+        except Exception:pass
+        result=desk.create(cid,reason,mask_pii(summary)[:200] or 'Customer requested help',order_id=order_id,**values,**({'refund':refund} if refund else {}))
         if result.get('ok'): event('ticket_created',runtime,ticket_id=result['ticket_id'],reason=reason,priority='high' if reason=='refund_review' else 'normal')
         return result
     @tool
