@@ -8,6 +8,7 @@ from .agent import build_agent
 from .config import get_model
 from .store import Store
 from .logs import log_event,summarize_logs
+from .knowledge import rebuild
 
 LOG='logs/copilot.jsonl'
 
@@ -73,8 +74,11 @@ def show_logs(last=None):
 def main():
     parser=argparse.ArgumentParser(); sub=parser.add_subparsers(dest='command',required=True)
     sub.add_parser('chat'); logs=sub.add_parser('logs'); logs.add_argument('--last',type=int)
+    sub.add_parser('rebuildindex'); sub.add_parser('rebuild-index')
     args=parser.parse_args()
     if args.command=='chat': chat()
-    else: show_logs(args.last)
+    elif args.command=='logs': show_logs(args.last)
+    else:
+        pages,chunks=rebuild(); print(f'Rebuilt {pages} pages and {chunks} chunks')
 
 if __name__=='__main__': main()
