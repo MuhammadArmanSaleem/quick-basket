@@ -1,6 +1,6 @@
 # Phase 2 acceptance tracker
 
-- [ ] 04-knowledge (K1–K8; P1–P7): Setup imports and lock; fake helpers; eight retrieval cases; CLI rebuild; run offline checks.
+- [x] 04-knowledge (offline: 72 total tests passing; live embedding and cloud check pending) (K1–K8; P1–P7): Setup imports and lock; fake helpers; eight retrieval cases; CLI rebuild; run offline checks.
 - [ ] 05-customer-api (A1–A12): Ten offline agent/API tests; preserve staff agent; verify isolation, login/logout and error handling.
 - [ ] 06-tickets (T1–T13; X2–X4): Twelve ticket/refund tests, including restart and threshold; staff commands; audit events.
 - [ ] 07-web (W1–W8): Exercise login, chat, sources, tickets, logout, mobile layout; record unverified browser flows.
