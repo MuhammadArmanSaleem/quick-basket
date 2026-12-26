@@ -17,7 +17,7 @@ class Chat(BaseModel):
 
 def create_app(model=None,store=None,desk=None,search=None,customers=None,log_path='logs/copilot.jsonl',frontend_origin=None,max_messages=None):
     from dotenv import load_dotenv
-    load_dotenv()
+    if any(x is None for x in (model,store,desk,search,customers)):load_dotenv()
     from .config import get_model,get_embeddings,get_vector_client
     from .store import Store
     from .knowledge import HelpSearch
@@ -32,7 +32,7 @@ def create_app(model=None,store=None,desk=None,search=None,customers=None,log_pa
     origin=frontend_origin or os.getenv('FRONTEND_ORIGIN','http://localhost:3000')
     app.add_middleware(CORSMiddleware,allow_origins=[origin],allow_methods=['GET','POST'],allow_headers=['Authorization','Content-Type'])
     agent=build_customer_agent(model,store,desk,search,customers,log_path=log_path)
-    sessions={}; failures=defaultdict(deque); locked={}; messages=defaultdict(deque); lock=RLock(); cap=max_messages if max_messages is not None else int(os.getenv('MAX_MESSAGES_PER_10_MIN','20'))
+    sessions={}; chat_locks=defaultdict(RLock); failures=defaultdict(deque); locked={}; messages=defaultdict(deque); lock=RLock(); cap=max_messages if max_messages is not None else int(os.getenv('MAX_MESSAGES_PER_10_MIN','20'))
     def who(header):
         token=header[7:] if header and header.startswith('Bearer ') else None
         with lock:cid=sessions.get(token)
@@ -89,7 +89,8 @@ def create_app(model=None,store=None,desk=None,search=None,customers=None,log_pa
             if ticket.get('ok'):
                 escalated={'ticket_id':ticket['ticket_id'],'status':ticket['status']}
                 log_event(log_path,'escalated',customer_id=cid,thread_id=f'{cid}:{req.chat_id}',reason=reason,ticket_id=ticket['ticket_id'])
-        try:r=chat_once(agent,cid,req.chat_id,req.message)
+        try:
+            with chat_locks[(cid,req.chat_id)]:r=chat_once(agent,cid,req.chat_id,req.message)
         except Exception:
             log_event(log_path,'error',level='ERROR',customer_id=cid,thread_id=f'{cid}:{req.chat_id}',where='chat',error='Customer chat failed')
             r={'reply':'Sorry, something went wrong. Our team can help through a support ticket.','sources':[],'ticket':None}

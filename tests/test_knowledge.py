@@ -63,3 +63,16 @@ def test_K8_unavailable():
     with closing(memory_qdrant()) as c:
         result=HelpSearch(c,fake_embeddings()).search('anything')
         assert not result['found'] and result['results']==[] and result['error']
+
+def test_K2_800_character_boundary():
+    for size in (799,800,801):
+        doc=Document(page_content='x'*size,metadata={'file':'test.md','title':'Test'})
+        chunks=split_pages([doc]);assert max(len(c.page_content) for c in chunks)<=800
+        assert len(chunks)==(1 if size<=800 else 2)
+
+def test_K7_equal_cutoff_is_found():
+    from types import SimpleNamespace
+    class Client:
+        def __init__(self,score):self.score=score
+        def query_points(self,*args,**kwargs):return SimpleNamespace(points=[SimpleNamespace(score=self.score,payload={'text':'test','source':'x','file':'x.md'})])
+    for score,found in [(0.599,False),(0.6,True),(0.601,True)]:assert HelpSearch(Client(score),fake_embeddings(),min_score=0.6).search('test')['found']==found
