@@ -96,4 +96,12 @@ def create_app(model=None,store=None,desk=None,search=None,customers=None,log_pa
         if escalated and not r.get('ticket'):
             r['ticket']=escalated;r['reply']+=f"\nTicket {escalated['ticket_id']} ({escalated['status']}). Our team replies within 24 hours."
         return {'chat_id':req.chat_id,**r}
+    from pathlib import Path
+    from fastapi.staticfiles import StaticFiles
+    from fastapi.responses import FileResponse
+    web=Path(__file__).resolve().parent.parent/'web'
+    if web.is_dir():
+        app.mount('/assets',StaticFiles(directory=web),name='assets')
+        @app.get('/',include_in_schema=False)
+        def home():return FileResponse(web/'index.html')
     return app
