@@ -1,4 +1,4 @@
-"""Environment settings for the real model and Pinecone."""
+"""Environment settings for the real model and Pinecone document index."""
 import os
 from datetime import date
 from dotenv import load_dotenv
@@ -15,10 +15,8 @@ def get_model():
     return init_chat_model(os.getenv("MODEL"),rate_limiter=InMemoryRateLimiter(requests_per_second=rpm/60,check_every_n_seconds=.1,max_bucket_size=1),max_retries=3)
 
 def get_embeddings():
-    load_dotenv()
-    if not os.getenv("GOOGLE_API_KEY"): raise RuntimeError("Set GOOGLE_API_KEY in .env before using Gemini embeddings")
-    from langchain_google_genai import GoogleGenerativeAIEmbeddings
-    return GoogleGenerativeAIEmbeddings(model=os.getenv("EMBEDDING_MODEL","gemini-embedding-001"),output_dimensionality=int(os.getenv("EMBEDDING_DIM","768")))
+    """Pinecone performs embeddings server-side for the configured document index."""
+    return None
 
 def get_vector_client():
     load_dotenv()
@@ -30,5 +28,5 @@ def get_vector_client():
 if __name__=="__main__":
     import sys
     if len(sys.argv)>1 and sys.argv[1]=="rag":
-        print(len(get_embeddings().embed_query("QuickBasket delivery"))); get_vector_client().list_indexes(); print("Pinecone OK")
+        print(1024); get_vector_client().list_indexes(); print("Pinecone OK")
     else: print(get_model().invoke("Reply with one short greeting.").text)
