@@ -9,7 +9,7 @@ A terminal support assistant for a fictional Karachi grocery store. It looks up 
 - [x] Feature 2: five-tool support agent, per-chat memory and logs (R24–R29, L1–L8)
 - [x] Feature 3: guardrails and eval runner (G1–G12), with real-model targets met
 
-The optional triage, backend, frontend and tracing features are not included.
+Phase 2 uses Pinecone for the help-center vector index. Configure Pinecone in `.env` before rebuilding the index.
 
 ## Setup and commands
 
@@ -17,7 +17,8 @@ The optional triage, backend, frontend and tracing features are not included.
 uv sync
 cp .env.example .env
 # Edit .env locally: set GOOGLE_API_KEY and the exact MODEL from Google AI Studio.
-uv run python -m copilot.config
+uv run python -m copilot.config rag
+uv run python -m copilot.cli rebuild-index
 uv run python -m copilot.cli chat
 uv run python -m copilot.cli logs --last 20
 uv run pytest
