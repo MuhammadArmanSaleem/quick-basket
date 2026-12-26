@@ -27,7 +27,7 @@ def create_app(model=None,store=None,desk=None,search=None,customers=None,log_pa
     if desk is None:
         from .tickets import TicketDesk
         desk=TicketDesk(os.getenv('DB_PATH','db/quickbasket.db'))
-    if search is None:search=HelpSearch(get_vector_client(),get_embeddings(),os.getenv('QDRANT_COLLECTION','quickbasket_help'),float(os.getenv('MIN_SCORE','0.6')))
+    if search is None:search=HelpSearch(get_vector_client(),get_embeddings(),os.getenv('PINECONE_INDEX_NAME','quickbasket-help'),float(os.getenv('MIN_SCORE','0.6')))
     app=FastAPI(title='QuickBasket Customer Assistant')
     origin=frontend_origin or os.getenv('FRONTEND_ORIGIN','http://localhost:3000')
     app.add_middleware(CORSMiddleware,allow_origins=[origin],allow_methods=['GET','POST'],allow_headers=['Authorization','Content-Type'])
