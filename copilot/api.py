@@ -16,12 +16,14 @@ class Chat(BaseModel):
     message:str
 
 def create_app(model=None,store=None,desk=None,search=None,customers=None,log_path='logs/copilot.jsonl',frontend_origin=None,max_messages=None):
+    from dotenv import load_dotenv
+    load_dotenv()
     from .config import get_model,get_embeddings,get_vector_client
     from .store import Store
     from .knowledge import HelpSearch
     if customers is None:customers=load_customers()
     if model is None:model=get_model()
-    if store is None:store=Store()
+    if store is None:store=Store(db_path=os.getenv('DB_PATH','db/quickbasket.db'))
     if desk is None:
         from .tickets import TicketDesk
         desk=TicketDesk(os.getenv('DB_PATH','db/quickbasket.db'))
@@ -71,9 +73,27 @@ def create_app(model=None,store=None,desk=None,search=None,customers=None,log_pa
                 log_event(log_path,'rate_limited',level='WARNING',customer_id=cid)
                 raise HTTPException(429,'Too many messages. Please try again in a few minutes.')
             q.append(now)
+        from .tickets import detect_handover
+        from .safety import check_input, mask_pii
+        from .triage import triage_message
+        reason=detect_handover(req.message) if not check_input(req.message) else None
+        escalated=None
+        if reason:
+            summary=mask_pii(req.message)[:200] or 'Customer requested help';kw={}
+            try:
+                triage=triage_message(req.message,model)
+                kw={'category':triage.category,'priority':triage.priority,'chat_summary':triage.summary}
+                if triage.order_id in customers[cid]['order_ids']:kw['order_id']=triage.order_id
+            except Exception:pass
+            ticket=desk.create(cid,reason,summary,**kw)
+            if ticket.get('ok'):
+                escalated={'ticket_id':ticket['ticket_id'],'status':ticket['status']}
+                log_event(log_path,'escalated',customer_id=cid,thread_id=f'{cid}:{req.chat_id}',reason=reason,ticket_id=ticket['ticket_id'])
         try:r=chat_once(agent,cid,req.chat_id,req.message)
         except Exception:
             log_event(log_path,'error',level='ERROR',customer_id=cid,thread_id=f'{cid}:{req.chat_id}',where='chat',error='Customer chat failed')
             r={'reply':'Sorry, something went wrong. Our team can help through a support ticket.','sources':[],'ticket':None}
+        if escalated and not r.get('ticket'):
+            r['ticket']=escalated;r['reply']+=f"\nTicket {escalated['ticket_id']} ({escalated['status']}). Our team replies within 24 hours."
         return {'chat_id':req.chat_id,**r}
     return app

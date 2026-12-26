@@ -3,6 +3,8 @@ from datetime import date
 from pathlib import Path
 import json
 import re
+import sqlite3
+from threading import RLock
 from .safety import mask_pii
 from .config import store_today
 
@@ -24,7 +26,7 @@ def normalize_order_id(text: str) -> str | None:
 
 class Store:
     """One independent in-memory store of supplied fictional records."""
-    def __init__(self,data_dir: str | Path='data',today: str | None=None):
+    def __init__(self,data_dir: str | Path='data',today: str | None=None,db_path=None):
         folder=Path(data_dir)
         self.data_dir=folder
         self.orders={o['order_id']:o for o in json.loads((folder/'orders.json').read_text(encoding='utf-8'))}
@@ -33,6 +35,20 @@ class Store:
         self.today=date.fromisoformat(today or store_today())
         self.tickets: list[dict]=[]
         self.refunds: list[dict]=[]
+        self._lock=RLock();self._db=None
+        if db_path is not None:
+            if str(db_path)!=':memory:':Path(db_path).parent.mkdir(parents=True,exist_ok=True)
+            self._db=sqlite3.connect(str(db_path),check_same_thread=False,timeout=15)
+            with self._db:
+                self._db.execute('CREATE TABLE IF NOT EXISTS store_refunds(id INTEGER PRIMARY KEY, order_id TEXT, sku TEXT, data TEXT, UNIQUE(order_id,sku))')
+                self._db.execute('CREATE TABLE IF NOT EXISTS staff_tickets(id INTEGER PRIMARY KEY, data TEXT)')
+            self._reload()
+
+    def _reload(self):
+        if self._db is not None:
+            self.refunds=[json.loads(row[0]) for row in self._db.execute('SELECT data FROM store_refunds ORDER BY id')]
+            self.tickets=[json.loads(row[0]) for row in self._db.execute('SELECT data FROM staff_tickets ORDER BY id')]
+
 
     def get_order(self,order_id: str) -> dict | None:
         key=normalize_order_id(order_id)
@@ -56,6 +72,7 @@ class Store:
 
     def check_refund(self,order_id: str,sku: str,reason: str) -> dict:
         """Evaluate every refund rule without changing state."""
+        with self._lock:self._reload()
         order=self.get_order(order_id)
         def refused(message: str) -> dict: return {'eligible':False,'amount':0,'message':message}
         if order is None: return refused('Order not found')
@@ -73,12 +90,24 @@ class Store:
 
     def issue_refund(self,order_id: str,sku: str,reason: str) -> dict:
         """Revalidate and record one item-line refund only if eligible."""
-        decision=self.check_refund(order_id,sku,reason)
-        if not decision['eligible']: return {'ok':False,'error':decision['message']}
-        record={'refund_id':f'RF-{len(self.refunds)+1:04d}','order_id':normalize_order_id(order_id),
-                'sku':sku.strip().upper(),'reason':re.sub(r'[\s-]+','_',reason.strip().casefold()),'amount':decision['amount']}
-        self.refunds.append(record)
-        return {'ok':True,'refund_id':record['refund_id'],'amount':record['amount']}
+        with self._lock:
+            if self._db is not None:
+                self._db.execute('BEGIN IMMEDIATE')
+            try:
+                decision=self.check_refund(order_id,sku,reason)
+                if not decision['eligible']:
+                    if self._db is not None:self._db.rollback()
+                    return {'ok':False,'error':decision['message']}
+                record={'refund_id':f'RF-{len(self.refunds)+1:04d}','order_id':normalize_order_id(order_id),
+                        'sku':sku.strip().upper(),'reason':re.sub(r'[\s-]+','_',reason.strip().casefold()),'amount':decision['amount']}
+                if self._db is not None:
+                    self._db.execute('INSERT INTO store_refunds VALUES (?,?,?,?)',(len(self.refunds)+1,record['order_id'],record['sku'],json.dumps(record)))
+                    self._db.commit()
+                self.refunds.append(record)
+                return {'ok':True,'refund_id':record['refund_id'],'amount':record['amount']}
+            except Exception:
+                if self._db is not None:self._db.rollback()
+                raise
 
     def create_ticket(self,summary: str,category: str,priority: str,order_id: str | None=None) -> dict:
         """Validate a staff ticket and allocate its number on success."""
@@ -87,10 +116,20 @@ class Store:
         if priority not in PRIORITIES: return {'ok':False,'error':'Invalid priority'}
         canonical=normalize_order_id(order_id) if order_id is not None else None
         if order_id is not None and canonical not in self.orders: return {'ok':False,'error':'Order not found'}
-        record={'ticket_id':f'T-{len(self.tickets)+1:04d}','summary':mask_pii(summary.strip()),
-                'category':category,'priority':priority,'order_id':canonical}
-        self.tickets.append(record)
-        return {'ok':True,'ticket_id':record['ticket_id']}
+        with self._lock:
+            if self._db is not None:self._db.execute('BEGIN IMMEDIATE')
+            try:
+                self._reload()
+                record={'ticket_id':f'T-{len(self.tickets)+1:04d}','summary':mask_pii(summary.strip()),'category':category,'priority':priority,'order_id':canonical}
+                if self._db is not None:
+                    self._db.execute('INSERT INTO staff_tickets VALUES (?,?)',(len(self.tickets)+1,json.dumps(record)));self._db.commit()
+                self.tickets.append(record)
+                return {'ok':True,'ticket_id':record['ticket_id']}
+            except Exception:
+                if self._db is not None:self._db.rollback()
+                raise
 
-    def list_tickets(self) -> list[dict]: return [dict(t) for t in self.tickets]
-    def list_refunds(self) -> list[dict]: return [dict(r) for r in self.refunds]
+    def list_tickets(self) -> list[dict]:
+        with self._lock:self._reload();return [dict(t) for t in self.tickets]
+    def list_refunds(self) -> list[dict]:
+        with self._lock:self._reload();return [dict(r) for r in self.refunds]
