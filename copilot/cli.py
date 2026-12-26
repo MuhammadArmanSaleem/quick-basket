@@ -1,6 +1,8 @@
 """Terminal chat and audit log commands."""
 import argparse
 import json
+import os
+from dotenv import load_dotenv
 from pathlib import Path
 from uuid import uuid4
 from langgraph.types import Command
@@ -29,7 +31,7 @@ def format_log_line(row):
     return f"{row.get('time','')} [{row.get('level','INFO')}] {row.get('thread_id')} {event} {detail}".rstrip()
 
 def chat():
-    store=Store(); agent=build_agent(get_model(),store,log_path=LOG)
+    load_dotenv(); store=Store(db_path=os.getenv('DB_PATH')); agent=build_agent(get_model(),store,log_path=LOG)
     thread=str(uuid4())
     print('QuickBasket staff chat. Type new for a new chat, exit to quit.')
     while True:
@@ -71,13 +73,35 @@ def show_logs(last=None):
                 row=json.loads(line)
                 print(format_log_line(row))
 
+def staff(args):
+    from .tickets import TicketDesk,approve_refund_ticket,reject_refund_ticket
+    load_dotenv();db=os.getenv('DB_PATH','db/quickbasket.db');desk=TicketDesk(db)
+    if args.action=='tickets':result=desk.open_tickets()
+    elif args.action=='ticket':result=desk.get(args.ticket_id)
+    elif args.action=='reply':result=desk.reply(args.ticket_id,args.text)
+    elif args.action=='status':result=desk.set_status(args.ticket_id,args.status)
+    elif args.action=='approve':result=approve_refund_ticket(desk,Store(db_path=db),args.ticket_id)
+    else:result=reject_refund_ticket(desk,args.ticket_id,args.reason)
+    if isinstance(result,dict) and result.get('ok'):
+        ticket=desk.get(args.ticket_id)
+        log_event(LOG,'ticket_updated',ticket_id=args.ticket_id,status=ticket['status'],customer_id=ticket['customer_id'])
+        if 'refund_id' in result:log_event(LOG,'refund_paid',refund_id=result['refund_id'],amount=result['amount'],customer_id=ticket['customer_id'])
+    print(json.dumps(result,ensure_ascii=False,indent=2))
+
 def main():
     parser=argparse.ArgumentParser(); sub=parser.add_subparsers(dest='command',required=True)
     sub.add_parser('chat'); logs=sub.add_parser('logs'); logs.add_argument('--last',type=int)
     sub.add_parser('rebuildindex'); sub.add_parser('rebuild-index')
+    staff_cmd=sub.add_parser('staff');actions=staff_cmd.add_subparsers(dest='action',required=True)
+    actions.add_parser('tickets');t=actions.add_parser('ticket');t.add_argument('ticket_id')
+    t=actions.add_parser('reply');t.add_argument('ticket_id');t.add_argument('text')
+    t=actions.add_parser('status');t.add_argument('ticket_id');t.add_argument('status')
+    t=actions.add_parser('approve');t.add_argument('ticket_id')
+    t=actions.add_parser('reject');t.add_argument('ticket_id');t.add_argument('reason')
     args=parser.parse_args()
     if args.command=='chat': chat()
     elif args.command=='logs': show_logs(args.last)
+    elif args.command=='staff': staff(args)
     else:
         pages,chunks=rebuild(); print(f'Rebuilt {pages} pages and {chunks} chunks')
 
