@@ -37,3 +37,14 @@ class FakeChatModel(BaseChatModel):
             obj=self.script.pop(0)
             return obj if isinstance(obj,schema) else schema.model_validate(obj)
         return RunnableLambda(respond)
+
+# Phase 2 uses the same scripted model; expose the requested alias.
+ScriptedChatModel = FakeChatModel
+
+def fake_embeddings():
+    from langchain_core.embeddings import DeterministicFakeEmbedding
+    return DeterministicFakeEmbedding(size=64)
+
+def memory_qdrant():
+    from qdrant_client import QdrantClient
+    return QdrantClient(':memory:')
