@@ -1,73 +1,56 @@
-"""Load, index and retrieve the fictional QuickBasket help centre."""
+"""Help-center chunking and Pinecone retrieval."""
+import os
 from pathlib import Path
 from langchain_core.documents import Document
-from qdrant_client.models import Distance, VectorParams, PointStruct
+from langchain_pinecone import PineconeVectorStore
 
-
-def load_help_pages(folder='data/help'):
-    pages=[]
-    for path in sorted(Path(folder).glob('*.md')):
-        text=path.read_text(encoding='utf-8')
-        title=next((line[2:].strip() for line in text.splitlines() if line.startswith('# ')), path.stem)
-        pages.append(Document(page_content=text,metadata={'file':path.name,'title':title}))
-    return pages
-
+def load_help_pages(folder="data/help"):
+    out=[]
+    for p in sorted(Path(folder).glob("*.md")):
+        text=p.read_text(encoding="utf-8"); title=next((x[2:].strip() for x in text.splitlines() if x.startswith("# ")),p.stem)
+        out.append(Document(text,metadata={"file":p.name,"title":title}))
+    return out
 
 def split_pages(pages,max_chars=800):
-    if max_chars<1: raise ValueError('max_chars must be positive')
-    overlap=min(80,max_chars//8)
-    result=[]
+    if max_chars<1: raise ValueError("max_chars must be positive")
+    out=[]; overlap=min(80,max_chars//8)
     for page in pages:
-        heading=page.metadata['title']; body=[]
+        heading=page.metadata["title"]; body=[]
         def flush():
-            text='\n'.join(body).strip(); body.clear()
+            text="\n".join(body).strip(); body.clear()
             while text:
                 cut=min(len(text),max_chars)
                 if cut<len(text):
-                    boundary=text.rfind(' ',0,cut)
-                    if boundary>=max_chars//2 and boundary>0: cut=boundary
+                    b=text.rfind(" ",0,cut)
+                    if b>=max_chars//2: cut=b
                 part=text[:cut].strip()
-                if part:
-                    result.append(Document(page_content=part,metadata={**page.metadata,'heading':heading,'source':f"{page.metadata['title']} › {heading}"}))
+                if part: out.append(Document(part,metadata={**page.metadata,"heading":heading,"source":f"{page.metadata['title']} › {heading}"}))
                 if cut==len(text): break
                 text=text[max(1,cut-overlap):].lstrip()
         for line in page.page_content.splitlines():
-            if line.startswith('## '): flush(); heading=line[3:].strip()
-            elif not line.startswith('# '): body.append(line)
+            if line.startswith("## "): flush(); heading=line[3:].strip()
+            elif not line.startswith("# "): body.append(line)
         flush()
-    return result
+    return out
 
+def _store(collection,embeddings):
+    return PineconeVectorStore(index_name=collection,embedding=embeddings,namespace=os.getenv("PINECONE_NAMESPACE","default"),pinecone_api_key=os.getenv("PINECONE_API_KEY"))
 
-def build_index(client,embeddings,collection='quickbasket_help',folder='data/help'):
-    pages=load_help_pages(folder);chunks=split_pages(pages)
-    vectors=embeddings.embed_documents([chunk.page_content for chunk in chunks])
-    if not vectors: raise ValueError('No help pages or chunks to index')
-    if len(vectors)!=len(chunks): raise ValueError('Unexpected embedding count')
-    if client.collection_exists(collection): client.delete_collection(collection)
-    client.create_collection(collection,vectors_config=VectorParams(size=len(vectors[0]),distance=Distance.COSINE))
-    client.upsert(collection,points=[PointStruct(id=i,vector=list(vector),payload={'text':doc.page_content,**doc.metadata}) for i,(doc,vector) in enumerate(zip(chunks,vectors))])
-    return {'pages':len(pages),'chunks':len(chunks)}
-
+def build_index(client,embeddings,collection="quickbasket-help",folder="data/help"):
+    chunks=split_pages(load_help_pages(folder)); _store(collection,embeddings).add_documents(chunks)
+    return {"pages":len(load_help_pages(folder)),"chunks":len(chunks)}
 
 class HelpSearch:
-    def __init__(self,client,embeddings,collection='quickbasket_help',min_score=0.6):
-        self.client=client;self.embeddings=embeddings;self.collection=collection;self.min_score=min_score
-
+    def __init__(self,client,embeddings,collection="quickbasket-help",min_score=.6):
+        self.store=_store(collection,embeddings); self.min_score=min_score
     def search(self,query):
         try:
-            hits=self.client.query_points(self.collection,query=self.embeddings.embed_query(query),limit=3).points
-            if not hits or hits[0].score<self.min_score:
-                return {'found':False,'results':[],'error':None}
-            return {'found':True,'results':[{'text':h.payload['text'],'source':h.payload['source'],'file':h.payload['file'],'score':h.score} for h in hits],'error':None}
-        except Exception:
-            return {'found':False,'results':[],'error':'Help center unavailable. Please try again or contact our team.'}
+            hits=self.store.similarity_search_with_score(query,k=3)
+            if not hits or hits[0][1]<self.min_score:return {"found":False,"results":[],"error":None}
+            return {"found":True,"results":[{"text":d.page_content,"source":d.metadata["source"],"file":d.metadata["file"],"score":s} for d,s in hits],"error":None}
+        except Exception:return {"found":False,"results":[],"error":"Pinecone help index unavailable. Please try again or contact our team."}
 
-
-def rebuild(directory='data/help'):
-    """CLI compatibility shim, retaining the required shared index format."""
-    import os
+def rebuild(directory="data/help"):
     from .config import get_embeddings,get_vector_client
-    from contextlib import closing
-    with closing(get_vector_client()) as client:
-        r=build_index(client,get_embeddings(),os.getenv('QDRANT_COLLECTION','quickbasket_help'),directory)
-    return r['pages'],r['chunks']
+    r=build_index(get_vector_client(),get_embeddings(),os.getenv("PINECONE_INDEX_NAME","quickbasket-help"),directory)
+    return r["pages"],r["chunks"]
